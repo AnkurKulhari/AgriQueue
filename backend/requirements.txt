@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+SQLAlchemy>=2.0
+psycopg[binary]>=3.2
+PyJWT>=2.10
+pwdlib[argon2]
+pydantic-settings
+pytest
+httpx
