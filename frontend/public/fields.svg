@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 900" preserveAspectRatio="none">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#faf4dc"/><stop offset=".65" stop-color="#ffda89"/></linearGradient>
+<g id="tree"><path fill="#225841" d="M0 0Q-42 0 0-116Q41 0 0 0"/><path stroke="#163f33" stroke-width="4" d="M0 10V-62"/></g>
+<g id="barn"><path fill="#ffebbc" d="M0 0v-70l55-49 56 49V0"/><path fill="#bc5933" d="M111 0v-74h121V0"/><path fill="#874129" d="M-10-65l64-64h125l65 64H108L54-115 1-60"/><path fill="#274934" d="M29 0v-54h50V0M45-74v-15h17v15M133-33v-22h72v22"/></g>
+<filter id="grain"><feTurbulence baseFrequency=".52" numOctaves="3" stitchTiles="stitch"/></filter>
+</defs>
+<path fill="url(#sky)" d="M0 0h800v900H0z"/>
+<circle cx="541" cy="439" r="99" fill="#ffac39"/>
+<path fill="none" stroke="#456143" stroke-width="4" stroke-linecap="round" d="M265 398q16-3 24 10 5-15 22-18m20-39q12 0 17 7 3-10 15-12m-8 65q10-2 15 6 3-9 14-11"/>
+<path fill="#b7bd77" d="M0 479Q120 420 328 491T800 421V900H0"/>
+<path fill="#819957" d="M0 555Q200 456 430 511T800 460V900H0"/>
+<use href="#tree" transform="translate(642 536) scale(1.2)"/><use href="#tree" transform="translate(679 538) scale(.8)"/>
+<use href="#barn" transform="translate(460 551) scale(.74)"/>
+<use href="#tree" transform="translate(428 554) scale(.76)"/>
+<path fill="#e7ac39" d="M0 578Q410 506 800 558V900H0"/>
+<path fill="#ffda69" d="M0 595L443 531 0 621M75 639L455 532 169 641M246 660L473 534 328 659M420 669L485 533 496 670M597 670L503 533 712 672M800 632L519 533 800 596"/>
+<path fill="#50793e" d="M0 534Q375 552 800 791V900H0"/>
+<path fill="#aac04f" d="M800 561Q430 606 0 865V900H800"/>
+<path fill="#347049" d="M800 581Q430 655 0 900H151Q417 704 800 581M800 609Q515 704 228 900H370Q517 753 800 609M800 646Q625 738 450 900H579Q646 782 800 646M800 712L668 900H800"/>
+<path fill="#194d39" d="M0 596Q302 640 686 900H0"/>
+<path fill="#739741" d="M0 631Q306 700 620 900H544Q290 716 0 631M0 682Q208 742 453 900H347Q161 749 0 682M0 753L230 900H95Z"/>
+<path filter="url(#grain)" opacity=".11" d="M0 0h800v900H0z"/>
+</svg>
