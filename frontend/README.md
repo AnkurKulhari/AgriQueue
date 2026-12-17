@@ -8,7 +8,7 @@ cp .env.local.example .env.local
 npm run dev
 ```
 
-Open [farmer sign-in](http://localhost:3000) or [admin sign-in](http://localhost:3000/admin). Both roles sign in with mobile number and password. Registration creates farmer accounts. See backend setup for demo credentials.
+Open [AgriQueue](http://localhost:3000), [farmer sign-in](http://localhost:3000/farmer) or [admin sign-in](http://localhost:3000/admin). Both roles sign in with mobile number and password. Registration creates farmer accounts. See backend setup for demo credentials.
 
 Set API_URL to FastAPI origin without trailing slash before starting development or building for production. Next.js proxies /api requests. Only FastAPI needs database and JWT secrets. Sessions use browser sessionStorage.
 

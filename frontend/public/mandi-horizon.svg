@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 510" fill="none">
+  <defs>
+    <pattern id="sun" width="6" height="6" patternUnits="userSpaceOnUse">
+      <path stroke="#e6bd65" stroke-width="2" d="M0 1H6"/>
+    </pattern>
+    <g id="trees" fill="#9faf5a" stroke="none">
+      <path d="M0 0Q-14-2 0-64Q14-2 0 0M19 0Q9-4 19-42Q29-4 19 0"/>
+    </g>
+    <path id="field" d="M-20 306Q190 243 432 365T840 331"/>
+    <g id="rows"><use href="#field"/><use href="#field" y="8"/><use href="#field" y="16"/><use href="#field" y="24"/></g>
+  </defs>
+  <circle cx="398" cy="245" r="199" fill="url(#sun)" opacity=".54"/>
+  <g stroke="#626445" stroke-width="1.6" stroke-linecap="round">
+    <path d="M102 178q12-3 21 7 4-12 20-14m-4-22q9-3 15 4 4-10 13-10m-4 46q6-3 13 4 3-9 11-9"/>
+    <path d="M0 312Q170 183 391 296T800 276" fill="#fcfaf3"/>
+    <use href="#trees" x="593" y="262"/><use href="#trees" x="186" y="259"/>
+    <path d="M625 265v-30l21-14h48l17 13v26m-86-25h48l21-14m-21 14v27m13-1v-15h10v15" fill="#fcfaf3"/>
+    <path d="M0 278Q181 220 386 305Q565 222 800 274V490H0" fill="#fcfaf3"/>
+    <g transform="translate(0 -10)" stroke="#9faf5a">
+      <use href="#rows"/><use href="#rows" y="32"/><use href="#rows" y="64"/>
+    </g>
+    <path d="M800 286Q484 256 165 434H800" fill="#fcfaf3"/>
+    <path d="M800 295Q509 271 203 437M800 305Q510 287 245 437M800 315Q532 303 287 437M800 326Q541 321 350 437M800 338Q585 333 387 437M800 350Q595 347 422 437M800 363Q628 367 470 437" stroke="#9faf5a"/>
+  </g>
+</svg>

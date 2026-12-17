@@ -24,12 +24,12 @@ import Farmer from "./farmer";
 function Brand({ role }: { role: string }) {
   const { tr } = useLanguage();
   return (
-    <div className="brand">
+    <Link href="/" className="brand">
       <span aria-hidden />
       <div>
         AgriQueue<small>{tr(role + " portal")}</small>
       </div>
-    </div>
+    </Link>
   );
 }
 function subscribe(callback: () => void) {
@@ -102,7 +102,7 @@ function Account({
       <section className="grid place-items-center px-6 py-10">
         <div className="signin">
           <nav aria-label={tr("Sign in as")} className="roles">
-            <Link href="/" aria-current={!admin ? "page" : undefined}>
+            <Link href="/farmer" aria-current={!admin ? "page" : undefined}>
               {tr("Farmer")}
             </Link>
             <Link href="/admin" aria-current={admin ? "page" : undefined}>
