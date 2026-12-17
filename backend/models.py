@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, func
+from sqlalchemy import ARRAY, Index, CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -44,14 +44,16 @@ class Booking(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     slot_id: Mapped[int] = mapped_column(ForeignKey("slots.id"))
     farmer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    crops: Mapped[list[str]] = mapped_column(ARRAY(String(60)), server_default="{}")
     token: Mapped[int]
     procurement_status: Mapped[str] = mapped_column(server_default="waiting")
     payment_status: Mapped[str] = mapped_column(server_default="pending")
     __table_args__ = (
-        UniqueConstraint("slot_id", "farmer_id"),
+        Index("active_farmer_slot", "slot_id", "farmer_id", unique=True,
+              postgresql_where=procurement_status != "cancelled"),
         UniqueConstraint("slot_id", "token"),
         CheckConstraint("token > 0"),
-        CheckConstraint("procurement_status IN ('waiting','called','accepted','rejected')"),
+        CheckConstraint("procurement_status IN ('waiting','called','accepted','rejected','cancelled','missed','expired')"),
         CheckConstraint("payment_status IN ('pending','paid')"),
     )
 

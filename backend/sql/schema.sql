@@ -35,17 +35,20 @@ CREATE TABLE bookings (
 	slot_id INTEGER NOT NULL,
 	farmer_id INTEGER NOT NULL,
 	token INTEGER NOT NULL,
+	crops VARCHAR(60)[] DEFAULT '{}' NOT NULL,
 	procurement_status VARCHAR DEFAULT 'waiting' NOT NULL,
 	payment_status VARCHAR DEFAULT 'pending' NOT NULL,
 	PRIMARY KEY (id),
-	UNIQUE (slot_id, farmer_id),
 	UNIQUE (slot_id, token),
 	CHECK (token > 0),
-	CHECK (procurement_status IN ('waiting','called','accepted','rejected')),
+	CHECK (procurement_status IN ('waiting','called','accepted','rejected','cancelled','missed','expired')),
 	CHECK (payment_status IN ('pending','paid')),
 	FOREIGN KEY(slot_id) REFERENCES slots (id),
 	FOREIGN KEY(farmer_id) REFERENCES users (id)
 );
+
+CREATE UNIQUE INDEX active_farmer_slot ON bookings(slot_id, farmer_id)
+    WHERE procurement_status <> 'cancelled';
 
 CREATE INDEX ix_bookings_farmer_id ON bookings (farmer_id);
 

@@ -2,6 +2,7 @@ import os
 import secrets
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Barrier
@@ -36,7 +37,7 @@ def client():
 
 
 def login(client, number):
-    response = client.post("/auth/login", json={"phone": f"900000000{number}", "password": "MandiDemo#26"})
+    response = client.post("/auth/login", json={"role": "farmer" if number else "admin", "phone": f"900000000{number}", "password": "MandiDemo#26"})
     assert response.status_code == 200
     assert "password_hash" not in response.text
     return {"Authorization": "Bearer " + response.json()["access_token"]}
@@ -56,6 +57,8 @@ def test_auth(client):
     assert response.json()["role"] == "farmer"
     assert "password" not in response.text
     assert client.post("/auth/register", json=register).status_code == 409
+    assert client.post("/auth/login", json=dict(data, role="admin")).status_code == 401
+    data["role"] = "farmer"
     assert client.post("/auth/login", json=data).status_code == 200
     assert client.post("/auth/login", json=dict(data, password="incorrect")).status_code == 401
 
@@ -66,7 +69,7 @@ def test_guards(client, accounts):
     assert client.get("/admin/stats", headers={"Authorization": "Bearer fake"}).status_code == 401
     assert client.get("/admin/farmers", headers=farmer).status_code == 403
     assert client.post("/admin/slots/1/call-next", headers=farmer).status_code == 403
-    assert client.post("/bookings", headers=admin, json={"slot_id": 1}).status_code == 403
+    assert client.post("/bookings", headers=admin, json={"crops": ["Wheat", "Rice"], "slot_id": 1}).status_code == 403
     assert client.get("/admin/stats", headers=admin).status_code == 200
 
 
@@ -81,7 +84,7 @@ def test_last_place(client, accounts):
 
     def reserve(headers):
         barrier.wait(timeout=5)
-        return client.post("/bookings", headers=headers, json={"slot_id": slot_id}).status_code
+        return client.post("/bookings", headers=headers, json={"crops": ["Wheat", "Rice"], "slot_id": slot_id}).status_code
 
     with ThreadPoolExecutor(2) as pool:
         assert sorted(pool.map(reserve, farmers)) == [201, 409]
@@ -95,8 +98,8 @@ def test_last_place(client, accounts):
 
 def test_queue_and_notifications(client, accounts):
     admin, first, second = accounts
-    slot = client.get("/slots", headers=first).json()[-2]["id"]
-    tickets = [client.post("/bookings", headers=h, json={"slot_id": slot}).json()
+    slot = create_slot(client, admin, -1)
+    tickets = [client.post("/bookings", headers=h, json={"crops": ["Wheat", "Rice"], "slot_id": slot}).json()
                for h in (first, second)]
     assert [t["token"] for t in tickets] == [1, 2]
     queue = f"/bookings/{tickets[1]['id']}/queue"
@@ -117,3 +120,51 @@ def test_queue_and_notifications(client, accounts):
     read = f"/notifications/{notices[0]['id']}/read"
     assert client.patch(read, headers=second).status_code == 404
     assert client.patch(read, headers=first).json()["is_read"]
+
+def create_slot(client, admin, offset):
+    start = datetime.now(UTC) + timedelta(hours=offset)
+    response = client.post("/admin/slots", headers=admin, json={
+        "center_id": 1, "capacity": 2, "starts_at": start.isoformat(),
+        "ends_at": (start + timedelta(hours=2)).isoformat(),
+    })
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+def test_cancel_and_timing(client, accounts):
+    admin, first, second = accounts
+    slot = create_slot(client, admin, 3)
+    for crops in ([], [" "], ["Rice", " rice"]):
+        assert client.post("/bookings", headers=first, json={"slot_id": slot, "crops": crops}).status_code == 422
+    data = {"slot_id": slot, "crops": [" Wheat ", "Rice"]}
+    one, two = [client.post("/bookings", headers=h, json=data).json() for h in (first, second)]
+    assert one["crops"] == ["Wheat", "Rice"]
+    assert client.post(f"/admin/slots/{slot}/call-next", headers=admin).status_code == 409
+    cancel = f"/bookings/{one['id']}/cancel"
+    assert client.post(cancel, headers=second).status_code == 404
+    assert client.post(cancel, headers=first).json()["procurement_status"] == "cancelled"
+    assert client.post(cancel, headers=first).status_code == 409
+    queue = client.get(f"/bookings/{two['id']}/queue", headers=second).json()
+    assert queue["position"] == 1 and queue["last_called"] is None
+    assert client.post("/bookings", headers=first, json=data).json()["token"] == 3
+
+
+def test_slot_end(client, accounts):
+    from backend.main import engine
+    admin, first, second = accounts
+    slot = create_slot(client, admin, -1)
+    data = {"slot_id": slot, "crops": ["Rice"]}
+    one, two = [client.post("/bookings", headers=h, json=data).json() for h in (first, second)]
+    call = f"/admin/slots/{slot}/call-next"
+    assert client.post(call, headers=admin).status_code == 200
+    assert client.post(f"/bookings/{one['id']}/cancel", headers=first).status_code == 409
+    path = f"/admin/bookings/{one['id']}"
+    missed = {"procurement_status": "missed"}
+    assert client.patch(path, headers=admin, json=missed).status_code == 409
+    with engine.begin() as connection:
+        connection.exec_driver_sql("UPDATE slots SET ends_at = now() WHERE id = %s", (slot,))
+    assert client.post(call, headers=admin).status_code == 409
+    assert client.patch(path, headers=admin, json=missed).status_code == 200
+    queue = client.get(f"/bookings/{two['id']}/queue", headers=second).json()
+    assert queue["booking"]["procurement_status"] == "expired"
+    assert queue["position"] is None and queue["last_called"] == 1

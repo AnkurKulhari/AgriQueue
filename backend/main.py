@@ -8,7 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pwdlib import PasswordHash
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -56,8 +56,8 @@ def register(data: schemas.Register, db: DB):
 @app.post("/auth/login", response_model=schemas.Access)
 def login(data: schemas.Login, db: DB):
     user = db.scalar(select(User).where(User.phone == data.phone))
-    if not user or not passwords.verify(data.password.get_secret_value(), user.password_hash):
-        raise HTTPException(401, "Invalid phone or password")
+    if not user or user.role != data.role or not passwords.verify(data.password.get_secret_value(), user.password_hash):
+        raise HTTPException(401, "Invalid phone or password for this portal")
     token = jwt.encode(
         {"sub": str(user.id), "role": user.role, "exp": datetime.now(UTC) + timedelta(hours=8)},
         settings.jwt_secret, algorithm="HS256",
@@ -99,7 +99,8 @@ def centers(db: DB, user: Account):
 
 @app.get("/slots", response_model=list[schemas.SlotInfo])
 def slots(db: DB, user: Account, center_id: int | None = None):
-    query = (select(*Slot.__table__.columns, (Slot.capacity - func.count(Booking.id)).label("remaining"))
+    taken = func.count(Booking.id).filter(Booking.procurement_status != "cancelled")
+    query = (select(*Slot.__table__.columns, (Slot.capacity - taken).label("remaining"))
              .outerjoin(Booking).group_by(Slot.id).order_by(Slot.starts_at))
     if center_id is not None:
         query = query.where(Slot.center_id == center_id)
@@ -113,8 +114,13 @@ def locked_slot(db: Session, slot_id: int):
     return slot
 
 
+def has_bookings(db: Session, slot_id: int):
+    return db.scalar(select(Booking.id).where(Booking.slot_id == slot_id).limit(1))
+
+
 def booked(db: Session, slot_id: int):
-    return db.scalar(select(func.count()).where(Booking.slot_id == slot_id))
+    return db.scalar(select(func.count()).where(Booking.slot_id == slot_id,
+                                                Booking.procurement_status != "cancelled"))
 
 
 def save_slot(db: Session, slot: Slot, count: int):
@@ -139,8 +145,9 @@ def create_slot(data: schemas.SlotInput, db: DB, admin: Admin):
 def edit_slot(slot_id: int, data: schemas.SlotInput, db: DB, admin: Admin):
     slot = locked_slot(db, slot_id)
     count = booked(db, slot_id)
+    has_history = has_bookings(db, slot_id)
     for key, value in data.model_dump().items():
-        if count and key != "capacity" and getattr(slot, key) != value:
+        if has_history and key != "capacity" and getattr(slot, key) != value:
             raise HTTPException(409, "Booked slots allow capacity changes only")
         setattr(slot, key, value)
     return save_slot(db, slot, count)
@@ -149,7 +156,7 @@ def edit_slot(slot_id: int, data: schemas.SlotInput, db: DB, admin: Admin):
 @app.delete("/admin/slots/{slot_id}", status_code=204)
 def delete_slot(slot_id: int, db: DB, admin: Admin):
     slot = locked_slot(db, slot_id)
-    if booked(db, slot_id):
+    if has_bookings(db, slot_id):
         raise HTTPException(409, "Slot has bookings")
     db.delete(slot)
     commit(db)
@@ -166,9 +173,11 @@ def book(data: schemas.Reservation, db: DB, farmer: Farmer):
     count = booked(db, slot.id)
     if slot.ends_at <= datetime.now(UTC) or count >= slot.capacity:
         raise HTTPException(409, "Slot closed or full")
-    if db.scalar(select(Booking.id).where(Booking.slot_id == slot.id, Booking.farmer_id == farmer.id)):
+    if db.scalar(select(Booking.id).where(Booking.slot_id == slot.id, Booking.farmer_id == farmer.id,
+                                         Booking.procurement_status != "cancelled")):
         raise HTTPException(409, "Already booked")
-    booking = Booking(slot_id=slot.id, farmer_id=farmer.id, token=count + 1)
+    last = db.scalar(select(func.max(Booking.token)).where(Booking.slot_id == slot.id))
+    booking = Booking(slot_id=slot.id, farmer_id=farmer.id, token=(last or 0) + 1, crops=data.crops)
     db.add(booking)
     db.flush()
     notify(db, booking, "Booking confirmed")
@@ -176,14 +185,44 @@ def book(data: schemas.Reservation, db: DB, farmer: Farmer):
     return booking
 
 
+@app.post("/bookings/{booking_id}/cancel", response_model=schemas.Ticket)
+def cancel(booking_id: int, db: DB, farmer: Farmer):
+    slot_id = db.scalar(select(Booking.slot_id).where(Booking.id == booking_id,
+                                                       Booking.farmer_id == farmer.id))
+    if not slot_id:
+        raise HTTPException(404, "Booking not found")
+    slot = locked_slot(db, slot_id)
+    ticket = db.get(Booking, booking_id, with_for_update=True)
+    if ticket.procurement_status != "waiting" or datetime.now(UTC) >= slot.ends_at:
+        raise HTTPException(409, "Only waiting tokens in open or upcoming slots can be cancelled")
+    ticket.procurement_status = "cancelled"
+    notify(db, ticket, "Booking cancelled. You can book another slot.")
+    commit(db)
+    return ticket
+
+
+def expire_waiting(db: Session, *conditions):
+    # Visible clients poll bookings, so expiry needs no background worker.
+    expired = db.scalars(update(Booking).where(
+        Booking.slot_id == Slot.id, Slot.ends_at <= func.now(),
+        Booking.procurement_status == "waiting", *conditions,
+    ).values(procurement_status="expired").returning(Booking).execution_options(synchronize_session=False)).all()
+    if expired:
+        for ticket in expired:
+            notify(db, ticket, "Slot ended before your turn. Please book another slot.")
+        commit(db)
+
+
 @app.get("/bookings", response_model=list[schemas.Ticket])
 def bookings(db: DB, farmer: Farmer):
+    expire_waiting(db, Booking.farmer_id == farmer.id)
     return db.scalars(select(Booking).where(Booking.farmer_id == farmer.id)
                       .order_by(Booking.id.desc())).all()
 
 
 @app.get("/bookings/{booking_id}/queue")
 def queue(booking_id: int, db: DB, farmer: Farmer):
+    expire_waiting(db, Booking.id == booking_id, Booking.farmer_id == farmer.id)
     ticket = db.scalar(select(Booking).where(Booking.id == booking_id,
                        Booking.farmer_id == farmer.id).with_for_update(read=True))
     if not ticket:
@@ -191,7 +230,7 @@ def queue(booking_id: int, db: DB, farmer: Farmer):
     waiting = Booking.procurement_status == "waiting"
     position, called = db.execute(select(
         func.count().filter(waiting, Booking.token <= ticket.token),
-        func.max(Booking.token).filter(Booking.procurement_status != "waiting"),
+        func.max(Booking.token).filter(Booking.procurement_status.not_in(["waiting", "cancelled", "expired"])),
     ).where(Booking.slot_id == ticket.slot_id)).one()
     return {"booking": schemas.Ticket.model_validate(ticket, from_attributes=True),
             "position": position if ticket.procurement_status == "waiting" else None,
@@ -205,6 +244,7 @@ def farmers(db: DB, admin: Admin):
 
 @app.get("/admin/bookings", response_model=list[schemas.Ticket])
 def admin_bookings(db: DB, admin: Admin, slot_id: int | None = None):
+    expire_waiting(db)
     query = select(Booking).order_by(Booking.slot_id, Booking.token)
     if slot_id is not None:
         query = query.where(Booking.slot_id == slot_id)
@@ -213,7 +253,9 @@ def admin_bookings(db: DB, admin: Admin, slot_id: int | None = None):
 
 @app.post("/admin/slots/{slot_id}/call-next", response_model=schemas.Ticket)
 def call_next(slot_id: int, db: DB, admin: Admin):
-    locked_slot(db, slot_id)
+    slot = locked_slot(db, slot_id)
+    if not slot.starts_at <= datetime.now(UTC) < slot.ends_at:
+        raise HTTPException(409, "Tokens can only be called during the booked slot")
     ticket = db.scalar(select(Booking).where(Booking.slot_id == slot_id,
                        Booking.procurement_status == "waiting").order_by(Booking.token).limit(1)
                        .with_for_update())
@@ -238,6 +280,8 @@ def update_status(booking_id: int, data: schemas.StatusUpdate, db: DB, admin: Ad
             continue
         if field == "procurement_status" and ticket.procurement_status != "called":
             raise HTTPException(409, "Only called tokens can be processed")
+        if value == "missed" and datetime.now(UTC) < db.get(Slot, ticket.slot_id).ends_at:
+            raise HTTPException(409, "Mark missed only after slot ends")
         setattr(ticket, field, value)
         notify(db, ticket, f"{field.split('_')[0].capitalize()} {value}")
     if ticket.payment_status == "paid" and ticket.procurement_status != "accepted":
@@ -252,7 +296,8 @@ def stats(db: DB, admin: Admin):
         "farmers": db.scalar(select(func.count()).where(User.role == "farmer")),
         "slots": db.scalar(select(func.count()).select_from(Slot)),
         "bookings": db.scalar(select(func.count()).select_from(Booking)),
-        "waiting": db.scalar(select(func.count()).where(Booking.procurement_status == "waiting")),
+        "waiting": db.scalar(select(func.count()).select_from(Booking).join(Slot).where(
+            Booking.procurement_status == "waiting", Slot.ends_at > func.now())),
         "paid": db.scalar(select(func.count()).where(Booking.payment_status == "paid")),
     }
 

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 410">
+<defs>
+ <pattern id="lines" width="4" height="6" patternUnits="userSpaceOnUse"><path d="M0 1h4" stroke="#1d2a11" stroke-width="2"/></pattern>
+ <pattern id="hatch" width="9" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(34)"><path d="M0 0v8" stroke="#aab66c" stroke-width="3"/></pattern>
+ <g id="tree"><path fill="#abc076" d="M0 0Q-28 2 0-100Q28 2 0 0"/><path stroke="#1d2a11" stroke-width="3" d="M0 5v-78M0-25l8-14M0-42l-6-11"/></g>
+ <path id="rows" d="M0 0Q240-50 415 18T920 30" fill="none" stroke="#9faf5a" stroke-width="3"/>
+ <g id="field"><use href="#rows"/><use href="#rows" y="12"/><use href="#rows" y="24"/><use href="#rows" y="36"/><use href="#rows" y="48"/></g>
+</defs>
+<circle cx="572" cy="148" r="109" fill="#e6bd65"/>
+<circle cx="572" cy="148" r="109" fill="url(#lines)"/>
+<path d="M354 84q11-8 22 3 7-15 22-14m-84 38q8-6 17 1 6-11 15-11m48-48q8-6 15 1 6-11 15-11" stroke="#c5c792" stroke-width="3" fill="none"/>
+<path d="M0 163Q140 102 321 183T800 114V410H0" fill="#576b33"/>
+<path d="M0 183Q140 112 321 197T800 130V410H0" fill="url(#hatch)"/>
+<path d="M0 210Q183 242 441 179T800 210V410H0" fill="#1d2a11"/>
+<path d="M0 220Q183 252 441 189T800 220V410H0" fill="url(#hatch)"/>
+<use href="#tree" transform="translate(139 242) scale(1.3)"/><use href="#tree" transform="translate(171 237) scale(.9)"/>
+<use href="#tree" x="657" y="211"/><use href="#tree" transform="translate(685 212) scale(1.3)"/>
+<g stroke="#1d2a11" stroke-width="5">
+<path fill="#b5c275" d="M229 242V157l26-22 26 22v85z"/>
+<path fill="url(#lines)" d="M229 157h52v80h-52z"/>
+<path fill="#e7d89b" d="M277 238v-54l44-36 43 36v54z"/>
+<path fill="#8e9a50" d="M364 184h90v54h-90z"/>
+<path fill="#d8ae51" d="M313 149h106l47 37H363z"/>
+<path fill="#1d2a11" d="M305 232v-34h29v34m-18-50v-6h9v6M382 214v-13h18v13m18 0v-13h18v13"/>
+</g>
+<path d="M0 263Q200 232 468 209T800 215V410H0" fill="#1d2a11"/>
+<g transform="translate(-40 262) rotate(-5)"><use href="#field"/><use href="#field" y="60"/><use href="#field" y="120"/><use href="#field" y="180"/></g>
+<path d="M0 204Q361 244 653 410H0" fill="#1d2a11"/>
+<path d="M0 216Q314 260 605 410M0 230Q307 282 532 410M0 247Q269 300 456 410M0 266Q254 323 375 410M0 287Q181 331 296 410M0 311Q147 357 213 410M0 339Q93 369 135 410M0 372L62 410" fill="none" stroke="#cfc17c" stroke-width="6"/>
+</svg>

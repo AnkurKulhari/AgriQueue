@@ -23,6 +23,7 @@ export type Ticket = {
   id: number;
   slot_id: number;
   farmer_id: number;
+  crops: string[];
   token: number;
   procurement_status: string;
   payment_status: string;
@@ -81,52 +82,77 @@ export async function load(session: Session, signal: AbortSignal) {
   const admin = session.user.role === "admin";
   const get = <T>(path: string) =>
     api<T>(path, session.access_token, "GET", undefined, signal);
-  const [centers, slots, tickets, notices, farmers, stats] = await Promise.all([
+  const [centers, slots, tickets, notices, farmers] = await Promise.all([
     get<Center[]>("/centers"),
     get<Slot[]>("/slots"),
     get<Ticket[]>(admin ? "/admin/bookings" : "/bookings"),
     get<Notice[]>("/notifications"),
     admin ? get<User[]>("/admin/farmers") : [],
-    admin ? get<Record<string, number>>("/admin/stats") : {},
   ]);
   const queues = admin
     ? []
     : await Promise.all(
         tickets
-          .filter(
-            (t) =>
-              t.procurement_status !== "rejected" &&
-              t.payment_status !== "paid",
-          )
+          .filter((t) => t.procurement_status === "waiting")
           .map((t) => get<Queue>("/bookings/" + t.id + "/queue")),
       );
+  const bySlot = new Map(slots.map((s) => [s.id, s]));
+  const markets = new Map(centers.map((c) => [c.id, c.name]));
+  const names = new Map(farmers.map((f) => [f.id, f.name]));
+  const records = tickets.map((ticket) => {
+    const queue = queues.find((q) => q.booking.id === ticket.id);
+    const slot = bySlot.get(ticket.slot_id);
+    return {
+      ...(queue?.booking ?? ticket),
+      queue,
+      slot,
+      market: slot && markets.get(slot.center_id),
+      farmer: names.get(ticket.farmer_id),
+    };
+  });
   return {
     centers,
     slots,
-    tickets,
+    tickets: records,
     notices,
     farmers,
-    stats,
-    queues,
     now: Date.now(),
   };
 }
 export type Data = Awaited<ReturnType<typeof load>>;
 export const local = (value: string) =>
   new Date(Date.parse(value) + 19800000).toISOString().slice(0, 16);
-export const date = (value: string) =>
-  new Date(value).toLocaleString("en-IN", {
+export function time(value: string | number, locale: string) {
+  return new Date(value).toLocaleTimeString(locale, {
     timeZone: "Asia/Kolkata",
-    dateStyle: "medium",
-    timeStyle: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    dayPeriod: locale === "hi-IN" ? "long" : undefined,
   });
-export function schedule(slot: Slot) {
+}
+export function date(value: string, locale: string) {
+  const label = new Date(value).toLocaleDateString(locale, {
+    timeZone: "Asia/Kolkata",
+    dateStyle: locale === "hi-IN" ? "long" : "medium",
+  });
+  return label + ", " + time(value, locale);
+}
+export function schedule(slot: Slot, locale: string) {
+  const end =
+    day(slot.starts_at) === day(slot.ends_at)
+      ? time(slot.ends_at, locale)
+      : date(slot.ends_at, locale);
   return (
-    date(slot.starts_at) +
+    date(slot.starts_at, locale) +
     " – " +
-    (local(slot.starts_at).slice(0, 10) === local(slot.ends_at).slice(0, 10)
-      ? date(slot.ends_at).split(", ").pop()
-      : date(slot.ends_at)) +
-    " IST"
+    end +
+    (locale === "hi-IN" ? " (भारतीय समय)" : " IST")
   );
 }
+
+export type RecordRow = Data["tickets"][number];
+export const day = (value: string) => local(value).slice(0, 10);
+export const active = (t: Ticket) =>
+  ["waiting", "called"].includes(t.procurement_status);
+export const today = (now: number) => day(new Date(now).toISOString());
